@@ -6,7 +6,8 @@
  */
 
 // model
-export { XRDevice, XRDeviceConfig } from './device/XRDevice.js';
+export { XRDevice } from './device/XRDevice.js';
+export type { XRDeviceConfig } from './device/XRDevice.js';
 export type { RuntimeOptions, XRGlobalObject } from './device/XRDevice.js';
 export type { XRDeviceOptions } from './device/XRDevice.js';
 export {
