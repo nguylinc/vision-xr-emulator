@@ -28,7 +28,12 @@ import {
   XRVisibilityState,
 } from '../session/XRSession.js';
 import { XREye, XRView } from '../views/XRView.js';
-import { XRHandInput, oculusHandConfig } from './XRHandInput.js';
+import {
+  XRHandInput,
+  XRHandInputConfig,
+  oculusHandConfig,
+} from './XRHandInput.js';
+import { XRTransientPointerInput } from './XRTransientPointerInput.js';
 import {
   XRHandedness,
   XRInputSource,
@@ -132,6 +137,15 @@ export interface XRDeviceConfig {
   userAgent: string;
   /** Optional per-eye angular mask used to preview a narrower headset FOV. */
   visibilityMask?: XRVisibilityMask;
+  /** The hands' profiles and poses; oculusHandConfig when unset. */
+  handInputConfig?: XRHandInputConfig;
+  /** The input mode a new device starts in; 'controller' when unset. */
+  defaultInputMode?: 'controller' | 'hand';
+  /**
+   * Whether selects come from a pointer that exists only while pinched
+   * (visionOS's gaze and pinch), driven by `device.transientPointer`.
+   */
+  transientPointer?: boolean;
 }
 
 export interface XRDeviceOptions {
@@ -331,6 +345,7 @@ export class XRDeviceBase {
     controllers: { [key in XRHandedness]?: XRController };
     hands: { [key in XRHandedness]?: XRHandInput };
     gaze?: XRGazeInput;
+    transientPointer?: XRTransientPointerInput;
     primaryInputMode: 'controller' | 'hand';
     // Real tracking driving the input sources instead of the emulated ones.
     hostInput: XRHostInput | null;
@@ -428,18 +443,21 @@ export class XRDeviceBase {
     }
     const hands = {
       [XRHandedness.Left]: new XRHandInput(
-        oculusHandConfig,
+        deviceConfig.handInputConfig ?? oculusHandConfig,
         XRHandedness.Left,
         globalSpace,
       ),
       [XRHandedness.Right]: new XRHandInput(
-        oculusHandConfig,
+        deviceConfig.handInputConfig ?? oculusHandConfig,
         XRHandedness.Right,
         globalSpace,
       ),
     };
     const gaze = supportsGazeTracking(deviceConfig.supportedFeatures)
       ? new XRGazeInput(viewerSpace)
+      : undefined;
+    const transientPointer = deviceConfig.transientPointer
+      ? new XRTransientPointerInput(globalSpace)
       : undefined;
     const host = deviceOptions.host ?? null;
     // Host mode renders nothing itself, so it creates no DOM: the container
@@ -507,7 +525,8 @@ export class XRDeviceBase {
       controllers,
       hands,
       gaze,
-      primaryInputMode: 'controller',
+      transientPointer,
+      primaryInputMode: deviceConfig.defaultInputMode ?? 'controller',
       hostInput: null,
       pendingReferenceSpaceReset: false,
       visibilityState: 'visible',
@@ -1272,6 +1291,11 @@ export class XRDeviceBase {
     return this[P_DEVICE].gaze;
   }
 
+  /** The pinch pointer, on a device whose config has `transientPointer`. */
+  get transientPointer() {
+    return this[P_DEVICE].transientPointer;
+  }
+
   get primaryInputMode() {
     return this[P_DEVICE].primaryInputMode;
   }
@@ -1329,9 +1353,13 @@ export class XRDeviceBase {
       this[P_DEVICE].primaryInputMode === 'controller'
         ? Object.values(this[P_DEVICE].controllers)
         : Object.values(this[P_DEVICE].hands);
-    const activeInputs = this[P_DEVICE].gaze
-      ? [...primaryInputs, this[P_DEVICE].gaze]
-      : primaryInputs;
+    const activeInputs = [
+      ...primaryInputs,
+      ...(this[P_DEVICE].gaze ? [this[P_DEVICE].gaze] : []),
+      ...(this[P_DEVICE].transientPointer
+        ? [this[P_DEVICE].transientPointer]
+        : []),
+    ];
     return activeInputs.filter((input) => input.connected);
   }
 

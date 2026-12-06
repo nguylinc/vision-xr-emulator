@@ -17,6 +17,11 @@ export {
   oculusQuest1,
   metaVRGlassesVisibilityMask,
 } from './device/configs/headset/meta.js';
+export {
+  appleVisionPro,
+  visionHandConfig,
+} from './device/configs/headset/apple.js';
+export { XRTransientPointerInput } from './device/XRTransientPointerInput.js';
 export type {
   XRFieldOfView,
   XRVisibilityMask,

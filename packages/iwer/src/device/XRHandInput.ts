@@ -62,6 +62,11 @@ export const DEFAULT_PINCH_THRESHOLDS: ButtonThresholds = {
 export interface XRHandInputConfig {
   profileId: string;
   fallbackProfileIds: string[];
+  /**
+   * Whether a pinch fires select (true when unset). visionOS's hands never
+   * do: its selects come from a transient pointer instead.
+   */
+  pinchSelects?: boolean;
   // use left hand pose data and mirror for right hand
   poses: {
     default: HandPose;
@@ -559,6 +564,9 @@ export class XRHandInput extends XRTrackedInput {
     super(inputSource);
     const pinchButton = inputSource.gamepad![P_GAMEPAD].buttonsMap.pinch!;
     pinchButton[P_GAMEPAD].thresholds = { ...pinchThresholds };
+    if (handInputConfig.pinchSelects === false) {
+      pinchButton[P_GAMEPAD].eventTrigger = null;
+    }
     const blendedPose = createPose();
     this[P_HAND_INPUT] = {
       poseId: 'default',
