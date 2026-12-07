@@ -119,10 +119,20 @@ describe('appleVisionPro', () => {
     expect(device.transientPointers).toHaveLength(2);
     expect(device.transientPointer).toBe(device.transientPointers[0]);
     const [first, second] = device.transientPointers;
-    first.begin(new Vector3(0, 1.6, 0), new Quaternion(), new Vector3(0.2, 1.2, -0.3));
-    second.begin(new Vector3(0, 1.6, 0), new Quaternion(), new Vector3(-0.2, 1.2, -0.3));
+    first.begin(
+      new Vector3(0, 1.6, 0),
+      new Quaternion(),
+      new Vector3(0.2, 1.2, -0.3),
+    );
+    second.begin(
+      new Vector3(0, 1.6, 0),
+      new Quaternion(),
+      new Vector3(-0.2, 1.2, -0.3),
+    );
     expect(
-      device.inputSources.filter((s) => s.targetRayMode === 'transient-pointer'),
+      device.inputSources.filter(
+        (s) => s.targetRayMode === 'transient-pointer',
+      ),
     ).toHaveLength(2);
   });
 
