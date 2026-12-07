@@ -345,7 +345,7 @@ export class XRDeviceBase {
     controllers: { [key in XRHandedness]?: XRController };
     hands: { [key in XRHandedness]?: XRHandInput };
     gaze?: XRGazeInput;
-    transientPointer?: XRTransientPointerInput;
+    transientPointers: XRTransientPointerInput[];
     primaryInputMode: 'controller' | 'hand';
     // Real tracking driving the input sources instead of the emulated ones.
     hostInput: XRHostInput | null;
@@ -456,9 +456,13 @@ export class XRDeviceBase {
     const gaze = supportsGazeTracking(deviceConfig.supportedFeatures)
       ? new XRGazeInput(viewerSpace)
       : undefined;
-    const transientPointer = deviceConfig.transientPointer
-      ? new XRTransientPointerInput(globalSpace)
-      : undefined;
+    // One pinch per hand, so a two-hand pinch makes two sources.
+    const transientPointers = deviceConfig.transientPointer
+      ? [
+          new XRTransientPointerInput(globalSpace),
+          new XRTransientPointerInput(globalSpace),
+        ]
+      : [];
     const host = deviceOptions.host ?? null;
     // Host mode renders nothing itself, so it creates no DOM: the container
     // is never read there (onBaseLayerSet/onSessionEnd skip it).
@@ -525,7 +529,7 @@ export class XRDeviceBase {
       controllers,
       hands,
       gaze,
-      transientPointer,
+      transientPointers,
       primaryInputMode: deviceConfig.defaultInputMode ?? 'controller',
       hostInput: null,
       pendingReferenceSpaceReset: false,
@@ -1291,9 +1295,14 @@ export class XRDeviceBase {
     return this[P_DEVICE].gaze;
   }
 
-  /** The pinch pointer, on a device whose config has `transientPointer`. */
-  get transientPointer() {
-    return this[P_DEVICE].transientPointer;
+  /** The first pinch pointer, on a device whose config has `transientPointer`. */
+  get transientPointer(): XRTransientPointerInput | undefined {
+    return this[P_DEVICE].transientPointers[0];
+  }
+
+  /** Both pinch pointers (one per pinching hand), or none. */
+  get transientPointers(): readonly XRTransientPointerInput[] {
+    return this[P_DEVICE].transientPointers;
   }
 
   get primaryInputMode() {
@@ -1356,9 +1365,7 @@ export class XRDeviceBase {
     const activeInputs = [
       ...primaryInputs,
       ...(this[P_DEVICE].gaze ? [this[P_DEVICE].gaze] : []),
-      ...(this[P_DEVICE].transientPointer
-        ? [this[P_DEVICE].transientPointer]
-        : []),
+      ...this[P_DEVICE].transientPointers,
     ];
     return activeInputs.filter((input) => input.connected);
   }

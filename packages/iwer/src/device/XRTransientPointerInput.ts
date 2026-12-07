@@ -15,7 +15,8 @@ import {
   XRInputSource,
   XRTargetRayMode,
 } from '../input/XRInputSource.js';
-import { GlobalSpace, XRSpace } from '../spaces/XRSpace.js';
+import { GlobalSpace, XRSpace, XRSpaceUtils } from '../spaces/XRSpace.js';
+import { mat4 } from 'gl-matrix';
 import { P_GAMEPAD, P_TRACKED_INPUT } from '../private.js';
 import { Quaternion, Vector3 } from '../utils/Math.js';
 import { XRFrame } from '../frameloop/XRFrame.js';
@@ -69,13 +70,34 @@ export class XRTransientPointerInput extends XRTrackedInput {
   /**
    * Starts a pinch with the ray from `origin` along `quaternion`'s -z, in the
    * global space (the emulator's world, before any reference space offset).
+   * `pinchAt` places the grip space where the fingers pinch, as visionOS
+   * does; without it the grip sits at the ray's origin.
    */
-  begin(origin: Vector3, quaternion: Quaternion): void {
+  begin(origin: Vector3, quaternion: Quaternion, pinchAt?: Vector3): void {
     if (this.phase !== 'idle') {
       return;
     }
     this.position.copy(origin);
     this.quaternion.copy(quaternion);
+    const gripSpace = this[P_TRACKED_INPUT].inputSource.gripSpace!;
+    if (pinchAt) {
+      // The grip is a child of the ray: its offset is the pinch in the ray's frame.
+      const ray = mat4.fromRotationTranslation(
+        mat4.create(),
+        quaternion.quat,
+        origin.vec3,
+      );
+      const offset = mat4.create();
+      mat4.invert(offset, ray);
+      mat4.multiply(
+        offset,
+        offset,
+        mat4.fromTranslation(mat4.create(), pinchAt.vec3),
+      );
+      XRSpaceUtils.updateOffsetMatrix(gripSpace, offset);
+    } else {
+      XRSpaceUtils.updateOffsetMatrix(gripSpace, mat4.create());
+    }
     this.phase = 'adding';
     this.endAsked = false;
     this.connected = true;

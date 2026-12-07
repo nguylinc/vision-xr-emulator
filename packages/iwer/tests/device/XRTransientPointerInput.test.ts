@@ -14,7 +14,7 @@ import {
   XRTargetRayMode,
 } from '../../src/input/XRInputSource.js';
 import { P_GAMEPAD } from '../../src/private.js';
-import { GlobalSpace } from '../../src/spaces/XRSpace.js';
+import { GlobalSpace, XRSpaceUtils } from '../../src/spaces/XRSpace.js';
 import { Quaternion, Vector3 } from '../../src/utils/Math.js';
 
 describe('XRTransientPointerInput', () => {
@@ -112,5 +112,31 @@ describe('appleVisionPro', () => {
       'transient-pointer',
     );
     expect(device.supportedSessionModes).not.toContain('immersive-ar');
+  });
+
+  test('has two pinch pointers, so both hands can pinch at once', () => {
+    const device = new XRDevice(appleVisionPro);
+    expect(device.transientPointers).toHaveLength(2);
+    expect(device.transientPointer).toBe(device.transientPointers[0]);
+    const [first, second] = device.transientPointers;
+    first.begin(new Vector3(0, 1.6, 0), new Quaternion(), new Vector3(0.2, 1.2, -0.3));
+    second.begin(new Vector3(0, 1.6, 0), new Quaternion(), new Vector3(-0.2, 1.2, -0.3));
+    expect(
+      device.inputSources.filter((s) => s.targetRayMode === 'transient-pointer'),
+    ).toHaveLength(2);
+  });
+
+  test('places the grip space where the fingers pinch', () => {
+    const device = new XRDevice(appleVisionPro);
+    const pointer = device.transientPointer!;
+    const origin = new Vector3(0, 1.6, 0);
+    pointer.begin(origin, new Quaternion(), new Vector3(0.2, 1.2, -0.3));
+    pointer.updateTargetRaySpace();
+    const grip = XRSpaceUtils.calculateGlobalOffsetMatrix(
+      pointer.inputSource.gripSpace!,
+    );
+    expect([grip[12], grip[13], grip[14]].map((v) => +v.toFixed(5))).toEqual([
+      0.2, 1.2, -0.3,
+    ]);
   });
 });
