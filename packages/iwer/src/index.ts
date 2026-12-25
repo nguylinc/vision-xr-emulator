@@ -96,6 +96,10 @@ export type {
   LookAtResult,
   AnimateToParams,
   AnimateToResult,
+  AnimateToMove,
+  AnimateToMovesResult,
+  PositionInput,
+  RotateInput,
   SetInputModeParams,
   SetInputModeResult,
   SetConnectedParams,
@@ -117,6 +121,7 @@ export type {
   TargetIntent,
   ResolvedTarget,
   TargetResolver,
+  TargetResolveContext,
   TimedInput,
   SequenceStep,
   RunSequenceParams,
@@ -143,6 +148,7 @@ export type {
   SetDeviceStateResult,
   Easing,
   NamedDirection,
+  RemoteControlOptions,
 } from './remote/index.js';
 
 // Control Types
@@ -264,6 +270,12 @@ export type { GazeTrackingFeature } from './device/XRGazeInput.js';
 
 // Layers
 export { XRWebGLLayer, XRLayer } from './layers/XRWebGLLayer.js';
+export {
+  XRGPUBinding,
+  XRGPUProjectionLayer,
+  XRGPUSubImage,
+  type XRGPUProjectionLayerInit,
+} from './layers/XRGPUBinding.js';
 
 // Planes
 export { XRPlane, XRPlaneSet, NativePlane } from './planes/XRPlane.js';

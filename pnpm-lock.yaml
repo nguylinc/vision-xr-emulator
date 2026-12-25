@@ -49,6 +49,12 @@ importers:
         specifier: 2.0.0-alpha.17
         version: 2.0.0-alpha.17(@types/node@25.6.0)(lightningcss@1.32.0)(postcss@8.5.14)(terser@5.46.2)(typescript@6.0.3)(yaml@2.8.4)
 
+  packages/angle-darwin-arm64: {}
+
+  packages/angle-linux-x64: {}
+
+  packages/angle-win32-x64: {}
+
   packages/devui:
     dependencies:
       '@pmndrs/handle':
@@ -280,6 +286,42 @@ importers:
       typescript:
         specifier: 6.0.3
         version: 6.0.3
+
+  packages/native-metavr:
+    dependencies:
+      '@iwer/native':
+        specifier: workspace:*
+        version: link:../native
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.2
+        version: 24.19.2
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  packages/native-node:
+    dependencies:
+      '@iwer/native':
+        specifier: workspace:*
+        version: link:../native
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.2
+        version: 24.19.2
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+    optionalDependencies:
+      '@iwer/angle-darwin-arm64':
+        specifier: workspace:*
+        version: link:../angle-darwin-arm64
+      '@iwer/angle-linux-x64':
+        specifier: workspace:*
+        version: link:../angle-linux-x64
+      '@iwer/angle-win32-x64':
+        specifier: workspace:*
+        version: link:../angle-win32-x64
 
   packages/native/web/audio:
     devDependencies:
@@ -6775,7 +6817,7 @@ snapshots:
 
   '@types/ws@8.18.2':
     dependencies:
-      '@types/node': 24.19.2
+      '@types/node': 25.6.0
 
   '@types/yargs-parser@21.0.3': {}
 
