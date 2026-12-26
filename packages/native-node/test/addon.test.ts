@@ -10,6 +10,7 @@
 // MP3 and Ogg Vorbis, and localStorage durable across processes.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import {
   cpSync,
   existsSync,
@@ -23,6 +24,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import {
   ANGLE_BUNDLE_FILES,
   angleBundle,
@@ -253,6 +255,33 @@ test('WebGL 2 clears and reads back through ANGLE', { skip }, () => {
   assert.equal(pixel[2], 0);
 });
 
+test('shader variables nobody wrote read as zero', { skip }, () => {
+  // WebGL requires it; ANGLE's plain contexts leave them undefined (an unwritten channel read 255 on an Apple M1).
+  const pixel = realm!.run(`(() => {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const program = gl.createProgram();
+    for (const [type, source] of [
+      [gl.VERTEX_SHADER, 'void main() { gl_Position = vec4(0, 0, 0, 1); gl_PointSize = 64.0; }'],
+      [gl.FRAGMENT_SHADER, \`precision mediump float;
+        vec2 f() { vec2 r = vec2(0); r.x = r.y = 1.0; return r; }
+        void main() { gl_FragColor.ga = f(); }\`],
+    ]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    gl.useProgram(program);
+    gl.viewport(0, 0, 16, 16);
+    gl.drawArrays(gl.POINTS, 0, 1);
+    const px = new Uint8Array(4);
+    gl.readPixels(8, 8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return [...px].join() + ' ' + gl.getError();
+  })()`);
+  assert.equal(pixel, '0,255,0,255 0');
+});
+
 test(
   'WebGL 2 draws with a linked program (shaders, attributes, draw validation)',
   { skip },
@@ -356,6 +385,114 @@ test(
     assert.deepEqual([result.w, result.h], [8, 4]);
     assert.deepEqual(result.left, [255, 0, 0, 255]);
     assert.deepEqual(result.right, [0, 255, 0, 255]);
+  },
+);
+
+// 16x8 pixels, the left half red, the right half green: [what, MIME type, file as base64].
+const IMAGES = [
+  [
+    'PNG, 8-bit RGBA',
+    'image/png',
+    'iVBORw0KGgoAAAANSUhEUgAAABAAAAAICAYAAADwdn+XAAAAHklEQVQoz2P8z8DwnwEPYMQry8DAxEAhGDVgMBgAAP+JAw65yVgoAAAAAElFTkSuQmCC',
+  ],
+  [
+    'PNG, palette',
+    'image/png',
+    'iVBORw0KGgoAAAANSUhEUgAAABAAAAAIAQMAAADKuO3UAAAABlBMVEX/AAAA/wDSh+9xAAAADklEQVQI12Ng+M+ADQEAW7wH+aHHReoAAAAASUVORK5CYII=',
+  ],
+  [
+    'PNG, 16 bits',
+    'image/png',
+    'iVBORw0KGgoAAAANSUhEUgAAABAAAAAIEAIAAAAvhDSDAAAAHklEQVQoz2P8/5+BJMDISJoOJtKMJx2MWjBqAeUAAMvkBA4jIms+AAAAAElFTkSuQmCC',
+  ],
+  [
+    'PNG, interlaced',
+    'image/png',
+    'iVBORw0KGgoAAAANSUhEUgAAABAAAAAICAIAAAEIE9hWAAAANUlEQVQY02P4z8DA8J+BAUIx/mdgYGCAUigcJgYkAJXB5KCookwH6RIodhAjgdMkkq2mmgYAVuUODWkIR2EAAAAASUVORK5CYII=',
+  ],
+  [
+    'JPEG',
+    'image/jpeg',
+    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQEBAQIBAQECAgICAgQDAgICAgUEBAMEBgUGBgYFBgYGBwkIBgcJBwYGCAsICQoKCgoKBggLDAsKDAkKCgr/2wBDAQICAgICAgUDAwUKBwYHCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgr/wAARCAAIABADAREAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAACAn/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAACAkK/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AF4pr+KUC2wrv/9k=',
+  ],
+  [
+    'JPEG, progressive',
+    'image/jpeg',
+    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQEBAQIBAQECAgICAgQDAgICAgUEBAMEBgUGBgYFBgYGBwkIBgcJBwYGCAsICQoKCgoKBggLDAsKDAkKCgr/2wBDAQICAgICAgUDAwUKBwYHCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgr/wgARCAAIABADAREAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAABwj/xAAWAQEBAQAAAAAAAAAAAAAAAAAHCAn/2gAMAwEAAhADEAAAARcpv6lC3Cv/xAAUEAEAAAAAAAAAAAAAAAAAAAAQ/9oACAEBAAEFAj//xAAUEQEAAAAAAAAAAAAAAAAAAAAQ/9oACAEDAQE/AT//xAAUEQEAAAAAAAAAAAAAAAAAAAAQ/9oACAECAQE/AT//xAAUEAEAAAAAAAAAAAAAAAAAAAAQ/9oACAEBAAY/Aj//xAAUEAEAAAAAAAAAAAAAAAAAAAAQ/9oACAEBAAE/IT//2gAMAwEAAgADAAAAEAP/xAAUEQEAAAAAAAAAAAAAAAAAAAAQ/9oACAEDAQE/ED//xAAUEQEAAAAAAAAAAAAAAAAAAAAQ/9oACAECAQE/ED//xAAUEAEAAAAAAAAAAAAAAAAAAAAQ/9oACAEBAAE/ED//2Q==',
+  ],
+  [
+    'GIF',
+    'image/gif',
+    'R0lGODlhEAAIAPAAAP8AAAD/ACH5BAAAAAAAIf8LSW1hZ2VNYWdpY2sOZ2FtbWE9MC40NTQ1NDUALAAAAAAQAAgAAAIThG+hq4jM3IFLJhoswNly/XlYAQA7',
+  ],
+  [
+    'BMP, 24-bit',
+    'image/bmp',
+    'Qk0KAgAAAAAAAIoAAAB8AAAAEAAAAAgAAAABABgAAAAAAIABAAAAAAAAAAAAAAAAAAAAAAAAAAD/AAD/AAD/AAAAAAAA/0JHUnMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8A',
+  ],
+] as const;
+for (const [what, type, base64] of IMAGES) {
+  test(`decodes ${what}`, { skip }, async () => {
+    realm!.global.__image = toRealmBuffer(Buffer.from(base64, 'base64'));
+    const px = JSON.parse(
+      await realm!.run<Promise<string>>(`(async () => {
+    const bitmap = await createImageBitmap(new Blob([__image], { type: '${type}' }));
+    const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+    ctx.drawImage(bitmap, 0, 0);
+    const at = (x, y) => [...ctx.getImageData(x, y, 1, 1).data];
+    return JSON.stringify({ size: [bitmap.width, bitmap.height], left: at(3, 4), right: at(12, 4) });
+  })()`),
+    ) as { size: number[]; left: number[]; right: number[] };
+    assert.deepEqual(px.size, [16, 8]);
+    const near = (got: number[], want: number[]) =>
+      assert.ok(
+        got.every(
+          (v, i) => Math.abs(v - want[i]!) <= (type === 'image/jpeg' ? 4 : 0),
+        ),
+        `${got.join()} is not ${want.join()}`,
+      );
+    near(px.left, [255, 0, 0, 255]);
+    near(px.right, [0, 255, 0, 255]);
+  });
+}
+
+test(
+  'WebGL: many draws at once stay far below the memory mappings Linux allows a process',
+  { skip: skip || (process.platform !== 'linux' && 'Linux only') },
+  async () => {
+    // The software driver keeps a mapping per queued draw; past 65530 (Linux's default) it crashed.
+    const counter = new Worker(
+      `const { parentPort } = require('node:worker_threads'); const { readFileSync } = require('node:fs');
+       let peak = 0; parentPort.on('message', () => { parentPort.postMessage(peak); process.exit(); });
+       setInterval(() => { peak = Math.max(peak, readFileSync('/proc/self/maps', 'latin1').split('\\n').length); }, 5);
+       parentPort.postMessage('ready');`,
+      { eval: true },
+    );
+    await once(counter, 'message');
+    const pixel = realm!.run<string>(`(() => {
+      const gl = new OffscreenCanvas(8, 8).getContext('webgl2');
+      const program = gl.createProgram();
+      for (const [type, source] of [
+        [gl.VERTEX_SHADER, 'uniform vec4 at; attribute vec2 p; void main() { gl_Position = vec4(p, 0, 1) + at; }'],
+        [gl.FRAGMENT_SHADER, 'void main() { gl_FragColor = vec4(0, 1, 0, 1); }'],
+      ]) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader);
+      }
+      gl.linkProgram(program); gl.useProgram(program);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      const at = gl.getUniformLocation(program, 'at');
+      for (let i = 0; i < 40000; i++) { gl.uniform4f(at, 0, 0, i / 80000, 0); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+      const px = new Uint8Array(4);
+      gl.readPixels(4, 4, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return [...px, gl.getError()].join();
+    })()`);
+    counter.postMessage('stop');
+    const [peak] = (await once(counter, 'message')) as [number];
+    assert.equal(pixel, '0,255,0,255,0');
+    assert.ok(peak > 0 && peak < 25000, `${peak} mappings`);
   },
 );
 
